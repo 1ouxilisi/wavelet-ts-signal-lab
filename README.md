@@ -12,6 +12,9 @@ control, a parameter sweep, and an ONNX export checked against scikit-learn.
 Data: S&P 500 daily index (FRED `SP500`), 2016-12-12 to 2026-12-11, 2,514 bars, shipped in
 `data/SP500.csv` so every number reproduces offline.
 
+**Companion artifact:** [Six-point review checklist](docs/REVIEW-CHECKLIST.md) — the order I
+audit a trading system in, and what each check can actually prove.
+
 ## Mapped to a typical brief
 
 | requirement | where it is implemented | evidence |
