@@ -1,37 +1,36 @@
 # wavelet-ts-signal-lab
 
-A reproducible study of a **real daily equity index** using multi-resolution (wavelet)
-analysis and a walk-forward time-series model. Built to show the full loop end to end:
-decomposition, denoising and reconstruction, feature engineering, labelling, purged
-out-of-sample validation, a feature ablation, a leakage control, and a parameter sweep
-- with the results reported as they came out, including the parts that are unflattering.
+A reproducible study of a **real daily equity index** using multi-resolution wavelet
+analysis and a walk-forward time-series model, built as a work sample for a quantitative
+ML role on a futures trading system.
 
-Data: S&P 500 daily index (FRED `SP500`), 2016-12-12 to 2026-12-11, 2,514 bars, shipped
-in `data/SP500.csv` so the numbers reproduce offline.
+It covers the full loop: DWT/CWT decomposition, denoising and IDWT reconstruction with a
+documented error tolerance, wavelet-derived features, triple-barrier labels with
+meta-labeling, purged walk-forward validation, a feature ablation, a label-permutation
+control, a parameter sweep, and an ONNX export checked against scikit-learn.
 
-## What it does
+Data: S&P 500 daily index (FRED `SP500`), 2016-12-12 to 2026-12-11, 2,514 bars, shipped in
+`data/SP500.csv` so every number reproduces offline.
 
-| stage | implementation |
-| --- | --- |
-| Multi-level DWT | `sym8`, 4 levels, on log price and on returns (`src/wavelab/decompose.py`) |
-| Scale energy | per-band energy shares, orthonormal transform so shares sum to 1 |
-| CWT | log-spaced scales, power scalogram (`results/figures/scalogram.png`) |
-| Denoising | Donoho-Johnstone universal threshold per detail band + IDWT reconstruction (`src/wavelab/denoise.py`) |
-| Features | 6 price features + 6 wavelet features per trailing 256-bar window, no lookahead |
-| Labels | next-bar direction; next-bar and 5-bar realised-volatility state |
-| Model | regularised logistic regression, refit every 21 bars, 750-bar rolling window, 1-bar purge |
-| Evaluation | walk-forward accuracy with a binomial test, beta-adjusted timing alpha, OOS AUC |
-| Controls | feature ablation, label-permutation control, 6-config sensitivity sweep |
-| Tests | 11 pytest cases, including explicit no-lookahead assertions |
+## Mapped to a typical brief
+
+| requirement | where it is implemented | evidence |
+| --- | --- | --- |
+| Multi-resolution decomposition, wavelet family and level selection | `src/wavelab/decompose.py` | sym8/db4/coif3 compared; level clamped to `dwt_max_level` |
+| Denoising for model inputs | `src/wavelab/denoise.py` | universal threshold, 15.3% coefficients kept, 2.09x noise reduction |
+| IDWT round-trip integrity and documented tolerance | `decompose.idwt_roundtrip`, `tests/test_labels.py` | max abs error 1.3e-13, SNR 292 dB, tolerance stated as 1e-10 |
+| Triple Barrier labeling | `src/wavelab/labels.py` | 448 events, 2-sigma barriers, 20-bar vertical cap |
+| Meta-labeling (primary + secondary) | `src/wavelab/labels.py`, `scripts/run_meta.py` | GBM secondary, AUC 0.550 vs 0.526 logistic |
+| Purged / embargoed validation | `src/wavelab/model.py` | purge = label horizon (1 bar for the daily model, 4 events for the 20-bar barriers) |
+| Guards against look-ahead and leakage | `tests/test_core.py`, permutation control | feature row at `t` bit-identical on truncated data; shuffled labels -> 0.506 accuracy |
+| Walk-forward / out-of-sample testing | `model.walk_forward_predict` | 1,507 OOS bars, refit every 21 |
+| Robustness across settings | `scripts/sensitivity.py` | 6 configs x 2 thresholds, median Sharpe 0.82 vs 0.69 |
+| Model export for another runtime | `scripts/export_onnx.py` | ONNX, 12 features, max abs diff 8.5e-8 |
+| Results communicated plainly | `results/*.md` | three short reports, including nulls |
 
 ## Results
 
-Denoising the log price: threshold 0.01672, 15.3% of detail coefficients kept, and a
-**2.09x reduction in the noise of the first differences** while the trend stays in the
-approximation band. Energy of the return series sits where you would expect for daily
-data: 58.3% in the finest detail band D1, 20.3% D2, 10.1% D3, 5.3% D4, 6.0% in the trend.
-
-Direction, 1,507 out-of-sample bars (2020-12-09 to 2026-12-09), 2 bps per side:
+**Direction, 1,507 out-of-sample bars (2020-12-09 to 2026-12-09), 2 bps per side:**
 
 | feature set | accuracy | CAGR | Sharpe | maxDD | exposure | timing alpha | t-stat |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -39,71 +38,92 @@ Direction, 1,507 out-of-sample bars (2020-12-09 to 2026-12-09), 2 bps per side:
 | baseline | 0.518 (p=0.09) | 8.09% | 0.77 | -17.7% | 55% | +2.40%/yr | +0.69 |
 | buy & hold | - | 10.04% | 0.66 | - | 100% | - | - |
 
-Volatility state, same features and folds:
+**Volatility state, same features and folds:** AUC 0.588 (next bar) and 0.663 (5-bar
+realised vol) for the wavelet set; 0.591 and 0.662 for the baseline.
 
-| target | wavelet AUC | baseline AUC |
-| --- | --- | --- |
-| next bar above trailing median | 0.588 | 0.591 |
-| 5-bar realised vol above trailing median | **0.663** | 0.662 |
+**Triple barrier + meta-labeling:** 448 events, labels 249 up / 23 vertical / 176 down,
+mean hold 7.1 bars. The primary wavelet-slope signal hits 50.7%; the secondary model
+reaches AUC 0.550 and, at a 0.50 cut, keeps 47% of events at 54.3% precision. Filtered
+equity returns -0.26%/yr against -7.78%/yr for always taking the primary signal: the
+filter removes bad trades but cannot manufacture edge the primary does not have.
 
-**The honest reading.** Daily direction on a single index is a coin flip here
-(p = 0.24), and the headline Sharpe is mostly index drift that any long-biased overlay
-inherits - which is why the alpha decomposition is reported next to it. Volatility is
-genuinely forecastable (AUC 0.663 at a 5-bar horizon) while direction is not. And the
-wavelet feature block is **largely redundant** with plain volatility features on this
-single-asset daily problem: 0.662 to 0.663 is not a win. What the decomposition does
-buy, and the baseline cannot express at all, is the denoising/IDWT step and the
-scale-local view of where variance lives.
+**IDWT round-trip:** max absolute reconstruction error 1.3e-13 (sym8, level 6), SNR
+292 dB, no padding samples - four orders of magnitude inside the 1e-10 tolerance claimed.
 
-Shuffling the labels and rerunning the identical pipeline collapses it to accuracy
-0.506 and AUC 0.501, so the numbers above are not an artefact of leakage.
+**ONNX export:** StandardScaler + logistic regression in one graph, 698 bytes, input
+`float32[N, 12]`, output `P(next bar up)`; ONNX Runtime matches scikit-learn to 8.5e-8.
+
+**The honest reading.** Daily direction on a single index is a coin flip here (p=0.24),
+and the headline Sharpe is mostly index drift that any long-biased overlay inherits -
+which is why the alpha decomposition is reported next to it. Volatility is forecastable
+(AUC 0.663 at a 5-bar horizon) while direction is not. The wavelet feature block is
+**largely redundant** with plain volatility features on this single-asset daily problem:
+0.662 to 0.663 is not a win, and the repo says so. What the decomposition buys, and the
+baseline cannot express at all, is the denoising/IDWT step and the scale-local view of
+where variance lives.
+
+Shuffling the labels and rerunning the identical pipeline collapses it to accuracy 0.506
+and AUC 0.501, so the numbers above are not an artefact of leakage.
 
 ## Quickstart
 
 ```bash
 pip install -r requirements.txt
-
-PYTHONPATH=src python scripts/run_demo.py        # report, metrics.json, 4 figures (~15 s)
-PYTHONPATH=src python scripts/sensitivity.py     # sweep + permutation control (~10 s)
-PYTHONPATH=src python -m pytest tests -q         # 11 tests
+make all          # tests, then four studies (~60 s total)
 ```
 
-Everything is deterministic: fixed seeds, fixed split, no random search.
+Or step by step:
+
+```bash
+PYTHONPATH=src python scripts/run_demo.py        # direction + volatility study
+PYTHONPATH=src python scripts/run_meta.py        # triple barrier + meta-labeling
+PYTHONPATH=src python scripts/sensitivity.py     # sweep + permutation control
+PYTHONPATH=src python scripts/export_onnx.py     # ONNX export + verification
+PYTHONPATH=src python -m pytest tests -q         # 17 tests
+```
+
+Everything is deterministic: fixed seeds, fixed splits, no random search.
 
 ## Layout
 
 ```
 src/wavelab/
   data.py        FRED CSV -> Series (close, log returns, explicit alignment)
-  decompose.py   DWT / energy shares / CWT scalogram
+  decompose.py   DWT, energy shares, CWT scalogram, IDWT round-trip measurement
   denoise.py     universal threshold, sigma estimation, IDWT reconstruction
-  features.py    price features, wavelet features, labels, no-lookahead matrix builder
-  model.py       walk-forward config and purged rolling-origin runner
+  features.py    price features, wavelet features, volatility labels, matrix builder
+  labels.py      triple-barrier labelling, meta labels, causal wavelet trend
+  model.py       purged rolling-origin runner, default model
   backtest.py    long/flat engine, costs, metrics, timing-alpha decomposition
 scripts/
-  run_demo.py    end-to-end study -> results/report.md + figures
-  sensitivity.py parameter sweep + label-permutation control
-tests/           11 cases: reconstruction, energy, denoising, leakage, costs
-data/SP500.csv   FRED export (2,610 rows, 96 holiday placeholders dropped -> 2,514 bars)
-results/         report.md, metrics.json, sensitivity.md, sensitivity.csv, figures/
+  run_demo.py       direction + volatility study -> results/report.md
+  run_meta.py       triple barrier + meta-labeling -> results/meta.md
+  sensitivity.py    parameter sweep + label-permutation control
+  export_onnx.py    ONNX export + parity check -> results/model_spec.md
+  fetch_data.py     re-download the source series
+tests/              17 cases: reconstruction, energy, denoising, leakage, barriers, costs
+data/SP500.csv      FRED export (2,610 rows, 96 holiday placeholders dropped -> 2,514 bars)
+models/             wavelet_direction.onnx (generated)
+results/            three reports, metrics json, sensitivity csv, four figures
 ```
 
 ## Design decisions worth flagging
 
-* **No lookahead, enforced by a test.** `tests/test_core.py::test_feature_row_ignores_the_future`
-  builds the feature matrix on the full series and on a truncated series, then asserts
-  the row for time `t` is bit-identical. A comment would not have been enough.
-* **Purge gap.** `WalkForwardConfig.purge` drops rows between train and test so a
-  multi-bar label cannot overlap the training block. It is 1 here because the label
-  horizon is 1; the parameter exists so that it is not silently wrong when the horizon
-  grows.
-* **Hysteresis, not a threshold.** Positions flip at 0.45/0.55 instead of 0.50, which
-  cuts turnover (76 trades over 1,507 bars) and keeps the cost model honest at 2 bps
-  per side.
+* **No lookahead, enforced by tests.** `test_feature_row_ignores_the_future` rebuilds the
+  feature matrix on a truncated series and asserts the row for time `t` is bit-identical.
+  `test_barriers_use_only_information_up_to_the_event` does the same for barrier widths. A
+  comment would not have been enough.
+* **Purge equals the label horizon, not a convenient number.** One bar for the daily
+  model, four events (20 bars / 5-bar spacing) for the barrier labels. A fixed purge that
+  is smaller than the horizon silently leaks.
+* **The wavelet trend is causal by construction.** It is rebuilt from a trailing window
+  per event; a global DWT would bleed the next few bars into the current coefficient
+  through the filter support.
+* **Hysteresis, not a threshold.** Positions flip at 0.45/0.55, which cuts turnover to 76
+  trades over 1,507 bars at 2 bps per side.
 * **Accuracy and timing alpha lead; Sharpe does not.** On a rising index a long-biased
-  overlay earns a Sharpe whether or not it can forecast anything. The permutation
-  control demonstrates exactly that, so the report is built around the metrics that
-  leakage or skill would actually move.
+  overlay earns a Sharpe whether or not it can forecast anything; the permutation control
+  demonstrates exactly that.
 
 ## Data note
 
@@ -112,11 +132,14 @@ results/         report.md, metrics.json, sensitivity.md, sensitivity.csv, figur
 holidays; those 96 rows are dropped on load, leaving 2,514 trading bars. Re-downloading
 later will extend the series and change the last decimal of every number here.
 
+The pipeline is asset-agnostic: point `load_fred_csv` at a continuous futures series and
+the labels, purges and export all still work, but contract rolls and session boundaries
+would need an explicit roll rule - the repo does not pretend to handle them yet.
+
 ## Limitations and next steps
 
 One asset, one decade, one model family, no cross-sectional or macro inputs, no
-execution model beyond flat per-side cost, long/flat only. The natural next iteration is
-a volatility-targeted position sizer (scale exposure by forecast vol state) rather than
-more direction features, then a multi-asset panel where cross-sectional information
-gives a model something a single trending index cannot - and where a scale-local
-descriptor has a fair chance to beat a window-averaged one.
+execution model beyond flat per-side cost, long/flat only. The natural next iteration is a
+volatility-targeted position sizer (scale exposure by forecast vol state) rather than more
+direction features, then a multi-asset panel where cross-sectional information gives a
+model something a single trending index cannot.

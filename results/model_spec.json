@@ -1,0 +1,59 @@
+{
+  "file": "models/wavelet_direction.onnx",
+  "bytes": 698,
+  "opset": 15,
+  "input": {
+    "name": "features",
+    "shape": [
+      "batch",
+      12
+    ],
+    "dtype": "float32",
+    "feature_order": [
+      "mom1",
+      "mom5",
+      "mom20",
+      "log_vol",
+      "skew",
+      "kurt",
+      "d1_share",
+      "d2_share",
+      "d3_share",
+      "d4_share",
+      "approx_share",
+      "log_d4_d1"
+    ]
+  },
+  "output": {
+    "names": [
+      "label",
+      "probabilities"
+    ],
+    "semantics": "P(next bar up)",
+    "dtype": "float32"
+  },
+  "training": {
+    "rows": 1400,
+    "window": 256,
+    "wavelet": "sym8",
+    "level": 4,
+    "train_accuracy": 0.5257142857142857
+  },
+  "verification": {
+    "tolerance": 1e-06,
+    "max_abs_diff": 8.527957184867319e-08,
+    "per_split": {
+      "train": {
+        "rows": 1400,
+        "max_abs_diff": 6.911590144653701e-08,
+        "mean_abs_diff": 1.5737181118485085e-08
+      },
+      "holdout": {
+        "rows": 857,
+        "max_abs_diff": 8.527957184867319e-08,
+        "mean_abs_diff": 1.882261162381605e-08
+      }
+    },
+    "passed": true
+  }
+}

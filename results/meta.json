@@ -1,0 +1,49 @@
+{
+  "events": 448,
+  "oos_events": 248,
+  "label_mix": {
+    "1": 249,
+    "-1": 176,
+    "0": 23
+  },
+  "mean_hold_bars": 7.102678571428571,
+  "primary_precision": 0.5066964285714286,
+  "meta_auc": 0.549687825182102,
+  "meta_auc_logistic": 0.5260145681581686,
+  "base_precision": 0.5,
+  "thresholds": [
+    {
+      "threshold": 0.5,
+      "coverage": 0.46774193548387094,
+      "precision": 0.5431034482758621,
+      "bps_per_event": 13.771614231661482,
+      "n": 116
+    },
+    {
+      "threshold": 0.55,
+      "coverage": 0.3911290322580645,
+      "precision": 0.5257731958762887,
+      "bps_per_event": 3.671722488621702,
+      "n": 97
+    },
+    {
+      "threshold": 0.6,
+      "coverage": 0.3588709677419355,
+      "precision": 0.5280898876404494,
+      "bps_per_event": 9.08349026879527,
+      "n": 89
+    },
+    {
+      "threshold": 0.65,
+      "coverage": 0.29435483870967744,
+      "precision": 0.5068493150684932,
+      "bps_per_event": 2.4790252722362633,
+      "n": 73
+    }
+  ],
+  "portfolio": {
+    "cagr": -0.0026243301592859813,
+    "sharpe": 0.026600486461434782,
+    "always_in_cagr": -0.07781819971488158
+  }
+}
