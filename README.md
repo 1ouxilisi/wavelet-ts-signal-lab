@@ -26,6 +26,7 @@ Data: S&P 500 daily index (FRED `SP500`), 2016-12-12 to 2026-12-11, 2,514 bars, 
 | Walk-forward / out-of-sample testing | `model.walk_forward_predict` | 1,507 OOS bars, refit every 21 |
 | Robustness across settings | `scripts/sensitivity.py` | 6 configs x 2 thresholds, median Sharpe 0.82 vs 0.69 |
 | Model export for another runtime | `scripts/export_onnx.py` | ONNX, 12 features, max abs diff 8.5e-8 |
+| Futures contracts, rolls, sessions | `src/wavelab/futures.py` | ratio/difference back-adjustment, roll jump removed to 1e-12, RTH filter, right-closed bars |
 | Results communicated plainly | `results/*.md` | three short reports, including nulls |
 
 ## Results
@@ -79,7 +80,7 @@ PYTHONPATH=src python scripts/run_demo.py        # direction + volatility study
 PYTHONPATH=src python scripts/run_meta.py        # triple barrier + meta-labeling
 PYTHONPATH=src python scripts/sensitivity.py     # sweep + permutation control
 PYTHONPATH=src python scripts/export_onnx.py     # ONNX export + verification
-PYTHONPATH=src python -m pytest tests -q         # 17 tests
+PYTHONPATH=src python -m pytest tests -q         # 23 tests
 ```
 
 Everything is deterministic: fixed seeds, fixed splits, no random search.
@@ -93,6 +94,7 @@ src/wavelab/
   denoise.py     universal threshold, sigma estimation, IDWT reconstruction
   features.py    price features, wavelet features, volatility labels, matrix builder
   labels.py      triple-barrier labelling, meta labels, causal wavelet trend
+  futures.py     continuous-contract stitching, session filter, bar construction
   model.py       purged rolling-origin runner, default model
   backtest.py    long/flat engine, costs, metrics, timing-alpha decomposition
 scripts/
@@ -101,7 +103,7 @@ scripts/
   sensitivity.py    parameter sweep + label-permutation control
   export_onnx.py    ONNX export + parity check -> results/model_spec.md
   fetch_data.py     re-download the source series
-tests/              17 cases: reconstruction, energy, denoising, leakage, barriers, costs
+tests/              23 cases: reconstruction, energy, denoising, leakage, barriers, rolls, costs
 data/SP500.csv      FRED export (2,610 rows, 96 holiday placeholders dropped -> 2,514 bars)
 models/             wavelet_direction.onnx (generated)
 results/            three reports, metrics json, sensitivity csv, four figures
@@ -132,9 +134,12 @@ results/            three reports, metrics json, sensitivity csv, four figures
 holidays; those 96 rows are dropped on load, leaving 2,514 trading bars. Re-downloading
 later will extend the series and change the last decimal of every number here.
 
-The pipeline is asset-agnostic: point `load_fred_csv` at a continuous futures series and
-the labels, purges and export all still work, but contract rolls and session boundaries
-would need an explicit roll rule - the repo does not pretend to handle them yet.
+The pipeline is asset-agnostic and `src/wavelab/futures.py` covers the futures-specific
+plumbing: contracts are stitched with a ratio or difference back-adjustment (the test
+asserts the roll jump is removed to 1e-12), regular trading hours are filtered on the
+exchange clock, and ticks resample to right-closed bars. What it does not carry is a live
+roll calendar or contract specifications - those come from the data vendor and would be
+wired in at the loader.
 
 ## Limitations and next steps
 

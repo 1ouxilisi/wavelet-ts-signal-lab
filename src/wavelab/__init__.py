@@ -14,6 +14,7 @@ from .denoise import universal_threshold, denoise_dwt
 from .features import (BASELINE_NAMES, FEATURE_NAMES, build_matrix,
                        price_features, volatility_labels, wave_features)
 from .model import WalkForwardConfig, default_model, walk_forward_predict
+from .futures import ContinuousSeries, Segment, filter_sessions, stitch_continuous, to_bars
 from .labels import (TripleBarrierConfig, meta_labels, rolling_sigma,
                      triple_barrier_labels, wavelet_trend)
 from .backtest import run_backtest, summarize, timing_alpha
@@ -44,6 +45,11 @@ __all__ = [
     "meta_labels",
     "rolling_sigma",
     "wavelet_trend",
+    "Segment",
+    "ContinuousSeries",
+    "stitch_continuous",
+    "filter_sessions",
+    "to_bars",
 ]
 
 __version__ = "1.0.0"
